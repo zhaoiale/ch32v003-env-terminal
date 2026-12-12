@@ -1,0 +1,27 @@
+本项目使用了以下第三方资源：
+
+1. ch32fun（原 ch32v003fun）
+   - 仓库: https://github.com/cnlohr/ch32fun
+   - 目录: third_party/ch32fun/
+   - 许可证: MIT（见 third_party/ch32fun/LICENSE）
+   - 用途: CH32V003 启动代码、时钟/中断/延时、寄存器定义、链接脚本、Makefile 框架
+
+2. rv32ec libgcc
+   - 文件: third_party/misc/libgcc.a
+   - 来源: ch32fun 仓库 misc/
+   - 许可证: GPL-3.0 + GCC Runtime Library Exception（见 third_party/misc/LIBGCC_LICENSE）
+   - 用途: RV32EC 没有硬件乘除，链接 `__mulsi3` 等运行时函数
+
+3. 8x8 字库
+   - 文件: src/font8x8.h
+   - 来源: ch32fun extralibs/font_8x8.h（文件头注明由 cpi2fnt 生成）
+   - 随 ch32fun 以 MIT 分发，仅作为字模数据使用
+
+4. 硬件资料
+   - CH32V003 数据手册 / 参考手册：沁恒微电子官网
+   - AHT20 数据手册：ASAIR
+   - SSD1306 数据手册：Solomon Systech
+   - WS2812B 数据手册：Worldsemi
+
+应用层代码（main.c、src/ 下的驱动/协议/UI，除 font8x8.h 外）为本项目原创，
+许可证见 LICENSE。

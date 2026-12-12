@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ch32v003-env-terminal 架构</title>
+<style>
+  :root{--ink:#12233f;--muted:#5d7391;--line:#cfdbea;--blue:#1f6feb;--teal:#0f8f83;--orange:#c26a12;--bg:#f4f8fd}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .page{width:1400px;margin:0 auto;padding:34px 40px 38px;background:#fff;box-shadow:0 0 0 1px #e3edf8}
+  h1{margin:0;font-size:26px;letter-spacing:.5px}
+  h1 span{color:var(--teal)}
+  .sub{color:var(--muted);font-size:13px;margin-top:6px}
+  .legend{display:flex;gap:26px;margin-top:14px;font-size:12px;color:var(--muted)}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+  .row{display:grid;grid-template-columns:360px 70px 480px 70px 340px;margin-top:26px}
+  .col-title{font-size:12px;letter-spacing:1.5px;color:var(--muted);font-weight:700;margin:0 0 10px 2px}
+  .stack{display:flex;flex-direction:column;gap:10px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 13px;box-shadow:0 2px 4px rgba(30,70,120,.04)}
+  .card b{display:block;font-size:14px;margin-bottom:2px}
+  .card small{color:var(--muted);font-size:12px;line-height:1.45;display:block}
+  .sensor{border-left:3px solid var(--blue)}
+  .mcu{border-left:3px solid var(--teal);background:linear-gradient(180deg,#f7fffd,#eefaf7)}
+  .out{border-left:3px solid var(--orange)}
+  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#eaf2ff;color:var(--blue);border:1px solid #c9ddfb;margin:8px 5px 0 0}
+  .pins{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+  .pin{font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:7px;padding:4px 7px}
+  .pin b{color:var(--ink);font-size:11.5px;margin-right:4px}
+  .flow{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;color:#8aa6c7}
+  .arrow{font-size:26px;line-height:1}
+  .flow small{font-size:11px;color:var(--muted);text-align:center}
+  .bottom{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:26px}
+  .note{background:#f8fbff;border:1px dashed #c7dbf3;border-radius:10px;padding:12px 14px}
+  .note b{font-size:13px}
+  .note p{margin:4px 0 0;color:var(--muted);font-size:12.5px}
+  .foot{margin-top:24px;color:#7d93ae;font-size:11.5px;display:flex;justify-content:space-between}
+  code{font-family:Consolas,"SFMono-Regular",monospace;font-size:12px;color:#0b5cad}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>ch32v003-env-terminal <span>· 架构图</span></h1>
+  <div class="sub">CH32V003F4P6 主控，AHT20 + SSD1306 + WS2812 + UART 协议。16KB Flash / 2KB RAM，单芯片完成采集、显示、通信。</div>
+  <div class="legend">
+    <span><i style="background:#1f6feb"></i>传感器 / 外设</span>
+    <span><i style="background:#0f8f83"></i>MCU 内部</span>
+    <span><i style="background:#c26a12"></i>输出 / 上位机</span>
+  </div>
+
+  <div class="row">
+    <div>
+      <p class="col-title">① 外设与引脚</p>
+      <div class="stack">
+        <div class="card sensor">
+          <b>AHT20 温湿度</b>
+          <small>I2C 0x38，SCL=PC1 / SDA=PC2，7 字节帧 + CRC8</small>
+        </div>
+        <div class="card sensor">
+          <b>SSD1306 128x64 OLED</b>
+          <small>I2C 0x3C，与 AHT20 共用总线，1KB 显存</small>
+        </div>
+        <div class="card sensor">
+          <b>WS2812B</b>
+          <small>DIN=PC6（SPI1_MOSI），SPI 3 位编码 0/1</small>
+        </div>
+        <div class="card sensor">
+          <b>按键 / 状态灯</b>
+          <small>PD3 上拉输入；PC0 推挽输出</small>
+        </div>
+        <div class="card sensor">
+          <b>USB-TTL</b>
+          <small>TX=PD5 / RX=PD4，115200 8N1</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="arrow">→</div>
+      <small>GPIO /<br>I2C / SPI</small>
+    </div>
+
+    <div>
+      <p class="col-title">② CH32V003 内部</p>
+      <div class="stack">
+        <div class="card mcu">
+          <b>驱动层</b>
+          <small>i2c_soft（开漏 + 3us 半周期）、ssd1306（页缓存 + 脏页刷新）、ws2812（SPI 编码）、uart（RX 中断 + 64B 环形缓冲）</small>
+        </div>
+        <div class="card mcu">
+          <b>协议层 proto</b>
+          <small>状态机：AA→55→LEN→CMD+DATA→CRC8；命令处理 + 每 2s 主动上报；长度上限 16 字节</small>
+          <span class="pill">CRC8/0x07</span><span class="pill">小端</span><span class="pill">0x82 上报</span>
+        </div>
+        <div class="card mcu">
+          <b>应用层 main + ui</b>
+          <small>周期采样、三页 UI、按键短按翻页/长按夜间模式、自动轮播、WS2812 温度配色、IWDG 喂狗</small>
+        </div>
+        <div class="card mcu">
+          <b>资源账</b>
+          <small>Flash 8320 B / 16 KB（50.8%）；RAM 1264 B / 2 KB（61.7%，其中 1KB 是 OLED 缓存）</small>
+        </div>
+      </div>
+      <div class="pins">
+        <div class="pin"><b>PC1</b>I2C SCL</div>
+        <div class="pin"><b>PC2</b>I2C SDA</div>
+        <div class="pin"><b>PC6</b>SPI MOSI</div>
+        <div class="pin"><b>PD3</b>按键</div>
+        <div class="pin"><b>PD4</b>UART RX</div>
+        <div class="pin"><b>PD5</b>UART TX</div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="arrow">→</div>
+      <small>UART<br>115200</small>
+    </div>
+
+    <div>
+      <p class="col-title">③ 输出</p>
+      <div class="stack">
+        <div class="card out"><b>OLED 三页</b><small>环境页（大字温度）、系统页（uptime/帧数/溢出）、趋势页（60 点柱状图）</small></div>
+        <div class="card out"><b>WS2812 状态灯</b><small>绿：&lt;24°C；黄：24~28°C；红：≥28°C；蓝：传感器异常</small></div>
+        <div class="card out"><b>串口协议</b><small>PING / 读数据 / 设灯色 / 设周期 / 切页 / 调亮度 / 读信息</small></div>
+        <div class="card out"><b>上位机</b><small>tools/host_demo.py：pyserial + CRC 校验 + 命令行参数</small></div>
+        <div class="card out"><b>可靠性</b><small>IWDG 约 3.3s 复位；CRC 错帧丢弃；环形缓冲溢出计数</small></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="note">
+      <b>为什么 WS2812 不用 bit-bang？</b>
+      <p>0/1 靠 0.35us / 0.7us 的高电平区分，软件延时会被中断和编译优化打乱。SPI 把 1 位编码成 3 位（100/110），3MHz 下时序由硬件保证。</p>
+    </div>
+    <div class="note">
+      <b>为什么传感器用整数？</b>
+      <p>RV32EC 没有 FPU，链软浮点会多占 1~2KB Flash。把温度/湿度放大 100 倍，用 32 位整数完成换算，显示时再插小数点。</p>
+    </div>
+    <div class="note">
+      <b>为什么 RAM 只剩 788B？</b>
+      <p>OLED 显存固定占 1KB；协议缓冲、历史数组、栈都在剩下的空间里。所以代码里没有大数组、没有递归、没有 printf。</p>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span>zhaoiale / ch32v003-env-terminal</span>
+    <span>MIT License · ch32fun (MIT) · SSD1306 8x8 font</span>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,9 @@
+*.o
+*.elf
+*.bin
+*.hex
+*.lst
+*.map
+build.log
+third_party/ch32fun/generated_*.ld
+.DS_Store
